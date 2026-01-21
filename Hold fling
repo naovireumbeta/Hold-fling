@@ -1,0 +1,168 @@
+-- HOLD TELEPORT INSIDE + FLING + NOCLIP
+-- criador:@naovireumbeta
+-- LocalScript / Executor (Mobile)
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local Player = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+
+-- ================= VARIÁVEIS =================
+local ativo = false
+local segurando = false
+local alvoHRP = nil
+
+local posInicial
+local camCFrame
+local conn
+local noclipConn
+
+-- ================= GUI =================
+local gui = Instance.new("ScreenGui", Player.PlayerGui)
+gui.ResetOnSpawn = false
+
+local frame = Instance.new("Frame", gui)
+frame.Size = UDim2.new(0,210,0,90) -- MAIOR
+frame.Position = UDim2.new(0.5,-105,0.7,-45)
+frame.BackgroundColor3 = Color3.fromRGB(25,25,25)
+frame.Active = true
+frame.Draggable = true
+
+-- TEXTO CRIADOR
+local credit = Instance.new("TextLabel", frame)
+credit.Size = UDim2.new(1,0,0,25)
+credit.BackgroundTransparency = 1
+credit.Text = "criador:@naovireumbeta"
+credit.TextScaled = true
+credit.TextColor3 = Color3.fromRGB(200,200,200)
+credit.Font = Enum.Font.Gotham
+
+-- BOTÃO
+local btn = Instance.new("TextButton", frame)
+btn.Size = UDim2.new(1,-10,0,45)
+btn.Position = UDim2.new(0,5,0,35)
+btn.Text = "HOLD FLING: OFF"
+btn.TextScaled = true
+btn.BackgroundColor3 = Color3.fromRGB(180,60,60)
+btn.TextColor3 = Color3.new(1,1,1)
+btn.Font = Enum.Font.GothamBold
+
+-- ================= NOCLIP =================
+local function ativarNoClip()
+	noclipConn = RunService.Stepped:Connect(function()
+		if not ativo then return end
+		local char = Player.Character
+		if char then
+			for _,v in ipairs(char:GetDescendants()) do
+				if v:IsA("BasePart") then
+					v.CanCollide = false
+				end
+			end
+		end
+	end)
+end
+
+local function desativarNoClip()
+	if noclipConn then
+		noclipConn:Disconnect()
+		noclipConn = nil
+	end
+	local char = Player.Character
+	if char then
+		for _,v in ipairs(char:GetDescendants()) do
+			if v:IsA("BasePart") then
+				v.CanCollide = true
+			end
+		end
+	end
+end
+
+-- ================= LÓGICA =================
+local function ligar()
+	local char = Player.Character or Player.CharacterAdded:Wait()
+	local hrp = char:WaitForChild("HumanoidRootPart")
+
+	posInicial = hrp.CFrame
+	camCFrame = Camera.CFrame
+	Camera.CameraType = Enum.CameraType.Scriptable
+
+	ativarNoClip()
+
+	conn = RunService.Heartbeat:Connect(function()
+		if not ativo then return end
+
+		Camera.CFrame = camCFrame
+
+		if segurando and alvoHRP and alvoHRP.Parent then
+			hrp.CFrame = alvoHRP.CFrame
+			hrp.AssemblyLinearVelocity = Vector3.zero
+			hrp.AssemblyAngularVelocity = Vector3.new(1e6,1e6,1e6)
+		else
+			hrp.AssemblyAngularVelocity = Vector3.zero
+			hrp.AssemblyLinearVelocity = Vector3.zero
+		end
+	end)
+end
+
+local function desligar()
+	local char = Player.Character
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+
+	if conn then conn:Disconnect() conn = nil end
+
+	if hrp then
+		hrp.AssemblyAngularVelocity = Vector3.zero
+		hrp.AssemblyLinearVelocity = Vector3.zero
+		if posInicial then
+			hrp.CFrame = posInicial
+		end
+	end
+
+	desativarNoClip()
+	Camera.CameraType = Enum.CameraType.Custom
+	segurando = false
+	alvoHRP = nil
+end
+
+-- ================= INPUT TOUCH =================
+UserInputService.InputBegan:Connect(function(input, gp)
+	if not ativo or gp then return end
+	if input.UserInputType == Enum.UserInputType.Touch then
+		local ray = Camera:ScreenPointToRay(input.Position.X, input.Position.Y)
+		local params = RaycastParams.new()
+		params.FilterDescendantsInstances = {Player.Character}
+		params.FilterType = Enum.RaycastFilterType.Blacklist
+
+		local result = workspace:Raycast(ray.Origin, ray.Direction * 500, params)
+		if result then
+			local model = result.Instance:FindFirstAncestorOfClass("Model")
+			if model and Players:GetPlayerFromCharacter(model) then
+				alvoHRP = model:FindFirstChild("HumanoidRootPart")
+				segurando = alvoHRP ~= nil
+			end
+		end
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.Touch then
+		segurando = false
+		alvoHRP = nil
+	end
+end)
+
+-- ================= BOTÃO =================
+btn.MouseButton1Click:Connect(function()
+	ativo = not ativo
+	if ativo then
+		btn.Text = "HOLD FLING: ON"
+		btn.BackgroundColor3 = Color3.fromRGB(60,180,60)
+		ligar()
+	else
+		btn.Text = "HOLD FLING: OFF"
+		btn.BackgroundColor3 = Color3.fromRGB(180,60,60)
+		desligar()
+	end
+end)
